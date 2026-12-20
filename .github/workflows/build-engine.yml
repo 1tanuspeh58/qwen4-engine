@@ -100,11 +100,16 @@ jobs:
       # exit code 0 all-pass, 1 a gate failed, 2 a threshold gate failed, 3 a tool is missing.
       - name: Run the image gate chain
         run: |
-          set -euo pipefail
+          set -uo pipefail
           mkdir -p "$GITHUB_WORKSPACE/bin"
-          cp imgcheck.sh "$GITHUB_WORKSPACE/bin/imgcheck.sh"
+          cp "$GITHUB_WORKSPACE/imgcheck.sh" "$GITHUB_WORKSPACE/bin/imgcheck.sh"
           chmod +x "$GITHUB_WORKSPACE/bin/imgcheck.sh"
+          cd "$RUNNER_TEMP"
           "$GITHUB_WORKSPACE/bin/imgcheck.sh" "$GATE_REF" --repo "$GITHUB_WORKSPACE"
+          rc=$?
+          # The gate writes its reports into the working directory; keep them as a job artifact.
+          cp trivy-report.txt grype-report.txt sbom.cdx.json "$GITHUB_WORKSPACE" 2>/dev/null || true
+          exit $rc
 
   build:
     needs: gates
