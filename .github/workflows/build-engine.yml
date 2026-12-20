@@ -80,10 +80,13 @@ jobs:
           verify "$GH/wagoodman/dive/releases/download/v0.13.1/dive_0.13.1_checksums.txt" dive_0.13.1_linux_amd64.tar.gz /tmp/dive.tgz
           tar -xzf /tmp/dive.tgz -C "$BIN" dive
 
-          # hadolint: the runner has no hadolint; pin the same 2.16.1 the local gate uses
-          fetch "$GH/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64" "$BIN/hadolint"
+          # hadolint: the runner has no hadolint; pin the same 2.16.1 the local gate uses.
+          # The checksums file names the file, so download under that name, verify in place,
+          # then rename: `sha256sum -c` resolves names relative to the current directory.
+          fetch "$GH/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64" "$BIN/hadolint-linux-x86_64"
           fetch "$GH/hadolint/hadolint/releases/download/v2.16.1/checksums.sha256" /tmp/hadolint.sums
-          grep -E ' [*]hadolint-linux-x86_64$' /tmp/hadolint.sums | (cd "$BIN" && sha256sum -c -)
+          ( cd "$BIN" && grep -E ' [*]hadolint-linux-x86_64$' /tmp/hadolint.sums | sha256sum -c - )
+          mv "$BIN/hadolint-linux-x86_64" "$BIN/hadolint"
 
           chmod +x "$BIN"/*
           "$BIN/trivy" --version
