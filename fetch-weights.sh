@@ -4,7 +4,8 @@
 # once after download (or on demand with --verify).
 #
 # models.tsv is the only source of truth (step 3.5b, R8). Nothing here is hard-coded:
-# repository, subdirectory, file name, byte count, sha256 and revision all come from it.
+# repository, subdirectory, file name, byte count, sha256, revision and hosting source
+# (Hugging Face or this GitHub repo) all come from it.
 #
 # Usage:
 #   fetch-weights.sh            # download what is missing or truncated
@@ -36,14 +37,21 @@ verify_hash() {  # $1 path, $2 expected sha256
 }
 
 # Read models.tsv without tabs collapsing: IFS is a literal tab.
-while IFS=$'\t' read -r repo subdir file want_bytes want_sha revision; do
+# Column 7 (source) is optional: an empty value means Hugging Face.
+while IFS=$'\t' read -r repo subdir file want_bytes want_sha revision source; do
     case "$repo" in ''|'#'*) continue ;; esac
+    source="${source:-hf}"
 
-    target="$MODEL_DIR/$subdir/$file"
+    # file may carry a repo path (gh rows live under weights/); the local name is the basename.
+    target="$MODEL_DIR/$subdir/${file##*/}"
     mkdir -p "$MODEL_DIR/$subdir"
 
     # Pinned URL: the revision is a commit id, never "main".
-    url="https://huggingface.co/${repo}/resolve/${revision}/${file}"
+    case "$source" in
+        hf) url="https://huggingface.co/${repo}/resolve/${revision}/${file}" ;;
+        gh) url="https://raw.githubusercontent.com/${repo}/${revision}/${file}" ;;
+        *)  echo "unknown source '$source' for $file" >&2; exit 1 ;;
+    esac
 
     have=$(bytes_of "$target")
     if [ "$have" = "$want_bytes" ]; then

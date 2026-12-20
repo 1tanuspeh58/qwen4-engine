@@ -3,7 +3,9 @@
 #
 # The launch command is exactly the one researched in step 3.4v:
 #   llama-server -m <shard 00001-of-00002> --host 0.0.0.0 --port 8080 \
-#                --lora <...hermes-adapted-xhigh-LoRA.gguf> --offline ${LLAMA_ARGS}
+#                --lora <...hermes-adapted-xhigh-LoRA-f16.gguf> --offline ${LLAMA_ARGS}
+# The adapter file is converted from the published safetensors by this repo's pipeline
+# (models.tsv, step 3.4v): the preview GGUF lacks the mandatory general.type='adapter' key.
 # The entrypoint owns -m/--host/--port/--lora/--offline; everything else comes from
 # LLAMA_ARGS. -c is deliberately absent: without it n_ctx=0, fit picks the 3x131072 pool,
 # and KV q8_0 lands at 5 610 MiB (step 3.4v, checklist item 5).
@@ -24,7 +26,7 @@ FETCH_WEIGHTS="${FETCH_WEIGHTS:-1}"
 ENABLE_LORA="${ENABLE_LORA:-1}"
 
 MODEL_PATH="$MODEL_DIR/$WEIGHTS_SUBDIR/Qwen4-35B-A3B-AD-IQ4_XS-v2-00001-of-00002.gguf"
-LORA_PATH="$MODEL_DIR/$WEIGHTS_SUBDIR/Qwen4-35B-A3B-hermes-adapted-xhigh-LoRA.gguf"
+LORA_PATH="$MODEL_DIR/$WEIGHTS_SUBDIR/Qwen4-35B-A3B-hermes-adapted-xhigh-LoRA-f16.gguf"
 
 if [ "$FETCH_WEIGHTS" = "1" ]; then
     /app/fetch-weights.sh

@@ -1,16 +1,32 @@
 # models.tsv — the only source of truth for weight files (step 3.5b, R8).
 # Read by build/fetch-weights.sh. Tab-separated, one file per line, in download order.
 # Columns:
-#   1 repository  Hugging Face repo id
+#   1 repository  repo id (Hugging Face, or GitHub owner/repo when column 7 says gh)
 #   2 subdir      target subdirectory under $MODEL_DIR (all files of one model set share it:
 #                 the loader resolves sibling shards by name, README:2121)
-#   3 file        file name inside the repo
+#   3 file        file name inside the repo; for gh rows it carries the repo path
+#                 (weights/<name>), and the local name is its basename
 #   4 bytes       exact size; a mismatch stops the download
-#   5 sha256      full hash of the file; a mismatch stops the download (HF lfs.oid)
+#   5 sha256      full hash of the file; a mismatch stops the download
 #   6 revision    pinned commit; "main" is never used
+#   7 source      hf (default, empty) -> https://huggingface.co/<repo>/resolve/<rev>/<file>
+#                 gh                -> https://raw.githubusercontent.com/<repo>/<rev>/<file>
 #
 # Verified against the Hugging Face API on 2026-12-19 (MEASURED):
 #   api/models/<repo>/tree/<revision>?recursive=true -> size + lfs.oid
+#
+# LoRA row (step 3.4в, rebuilt 2026-12-20): the published preview GGUF at
+# ponzles/Qwen4-35B-A3B-hermes-adapted-xhigh-LoRA-GGUF-preview@be467d8f lacks the
+# mandatory general.type='adapter' key (src/llama-adapter.cpp:205-207 at ef7927ca),
+# so the engine refuses to load it. The file below is the same adapter rebuilt from
+# harness-hub/Qwen4-35B-A3B-hermes-adapted-xhigh-preview@eec5d84d
+# adapter_model.safetensors (sha256 e947c220a6ca3068853fa54de714b3b2ef63275c4eff4dbbe2f9cfa4909be601,
+# 27537056 bytes) with convert_lora_to_gguf.py of llama.cpp @ ef7927ca and
+# requirements/requirements-convert_hf_to_gguf.txt of the same pin (torch 2.11.0+cpu,
+# transformers 4.57.6). Header read back: general.type='adapter', adapter.type='lora',
+# adapter.lora.alpha=64.0, general.architecture='qwen4exp', 80 tensors
+# (blk.3/7/11/15/19/23/27/31/35/39, attn_q/k/v/output) — identical tensor names and
+# shapes to the preview file.
 AtomicChat/Qwen4-35B-A3B-GGUF	Qwen4-35B-A3B-AD-IQ4_XS-v2	Qwen4-35B-A3B-AD-IQ4_XS-v2-00001-of-00002.gguf	23225229600	e5a65e56ee3bdceb4bad6e25d070530fe76ebda81fe1d7b33721cd0321b18e80	91379ee79ca18743a7345f79ef40b70574eca8cb
 AtomicChat/Qwen4-35B-A3B-GGUF	Qwen4-35B-A3B-AD-IQ4_XS-v2	Qwen4-35B-A3B-AD-IQ4_XS-v2-00002-of-00002.gguf	11520258240	441b0f16f28a12350a7038d08d7b6466cd805edddbab8fbbcf12d6e65671ca7a	91379ee79ca18743a7345f79ef40b70574eca8cb
-ponzles/Qwen4-35B-A3B-hermes-adapted-xhigh-LoRA-GGUF-preview	Qwen4-35B-A3B-AD-IQ4_XS-v2	Qwen4-35B-A3B-hermes-adapted-xhigh-LoRA.gguf	27530720	3a78657ca1024362827d38df55aaa058e8d99cbc9af29dfd6ccb89985bac46e9	be467d8f8e9db05b3e7d8cb6d548453e8dd7a60e
+1tanuspeh58/qwen4-engine	Qwen4-35B-A3B-AD-IQ4_XS-v2	weights/Qwen4-35B-A3B-hermes-adapted-xhigh-LoRA-f16.gguf	13768288	946ccccc7a3b0c73106784af51e30ff643404753f18cc00453e70ede50bbba82	f2815cd3f9f1d5c3b393a36c5cfaf1b78aa2518f	gh
