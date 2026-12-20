@@ -89,12 +89,17 @@ jobs:
           mv "$BIN/hadolint-linux-x86_64" "$BIN/hadolint"
 
           chmod +x "$BIN"/*
+          # shellcheck: koalaman publishes no checksums file for v0.10.0 (404 on
+          # sha256sums.txt), so the runner's preinstalled binary is linked instead of
+          # downloaded. The version is printed for traceability; the local gate uses the
+          # pinned 0.10.0 whose sha256 is recorded in the plan.
+          ln -sf "$(command -v shellcheck)" "$BIN/shellcheck"
           "$BIN/trivy" --version
           "$BIN/syft" version
           "$BIN/grype" --version
           "$BIN/dive" --version
           "$BIN/hadolint" --version
-          shellcheck --version
+          "$BIN/shellcheck" --version
 
       # The gate chain itself, unchanged from the local run: six gates, one line each,
       # exit code 0 all-pass, 1 a gate failed, 2 a threshold gate failed, 3 a tool is missing.
