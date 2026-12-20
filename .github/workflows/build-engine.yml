@@ -188,6 +188,9 @@ jobs:
         run: |
           set -euo pipefail
           IMG="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.llama_commit || 'ef7927ca1fc26053df1b433f57eb703191150fe7' }}"
+          # build-push-action pushes to the registry; it does not load the result into this
+          # runner's daemon, so every docker run here needs the explicit pull first.
+          docker pull "$IMG"
           docker image inspect "$IMG" --format 'image size: {{.Size}} bytes'
           docker run --rm --entrypoint /app/llama-server "$IMG" --version
           set +e
