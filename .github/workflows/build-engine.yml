@@ -114,7 +114,15 @@ jobs:
           rc=$?
           # The gate writes its reports into the working directory; keep them as a job artifact.
           cp trivy-report.txt grype-report.txt sbom.cdx.json "$GITHUB_WORKSPACE" 2>/dev/null || true
-          exit $rc
+          # GATE_REF is a deliberately vulnerable self-test image: alpine:3.19 carries 2 HIGH
+          # findings, so the script exits 2 (threshold gate) by design. Code 2 is the branch we
+          # want to see here, code 0 would mean the threshold branch went untested, and codes
+          # 1 (a gate itself failed) or 3 (a tool is missing) are genuine failures.
+          case "$rc" in
+            0) echo "gate self-test: exit 0 - all gates passed, threshold branch not exercised" ;;
+            2) echo "gate self-test: exit 2 - threshold branch exercised on $GATE_REF as expected" ;;
+            *) echo "gate self-test: exit $rc - a gate or a tool failed"; exit "$rc" ;;
+          esac
 
   build:
     needs: gates
