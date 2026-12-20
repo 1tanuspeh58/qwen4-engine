@@ -110,8 +110,8 @@ jobs:
           cp "$GITHUB_WORKSPACE/imgcheck.sh" "$GITHUB_WORKSPACE/bin/imgcheck.sh"
           chmod +x "$GITHUB_WORKSPACE/bin/imgcheck.sh"
           cd "$RUNNER_TEMP"
-          "$GITHUB_WORKSPACE/bin/imgcheck.sh" "$GATE_REF" --repo "$GITHUB_WORKSPACE"
-          rc=$?
+          rc=0
+          "$GITHUB_WORKSPACE/bin/imgcheck.sh" "$GATE_REF" --repo "$GITHUB_WORKSPACE" || rc=$?
           # The gate writes its reports into the working directory; keep them as a job artifact.
           cp trivy-report.txt grype-report.txt sbom.cdx.json "$GITHUB_WORKSPACE" 2>/dev/null || true
           # GATE_REF is a deliberately vulnerable self-test image: alpine:3.19 carries 2 HIGH
