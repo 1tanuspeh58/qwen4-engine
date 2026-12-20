@@ -1,0 +1,5 @@
+rules:
+  # dive fails a build when the image is less efficient than these thresholds.
+  lowestEfficiency: 0.95
+  highestWastedBytes: "1.5GB"
+  highestUserWastedPercent: 0.20

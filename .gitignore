@@ -1,0 +1,4 @@
+# Keep editor/backup artefacts out of the build context and out of the public repo.
+*.bak-*
+*.orig
+*.rej

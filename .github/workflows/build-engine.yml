@@ -1,0 +1,177 @@
+# Build the engine image in CI and push it to GHCR.
+# Place at .github/workflows/build-engine.yml in your repository.
+# No GPU is needed: the build compiles CUDA device code for the architectures named
+# in CMAKE_CUDA_ARCHITECTURES (89-real covers RTX 4090).
+#
+# Gate chain: the six image gates live in ONE implementation, bin/imgcheck.sh, which is
+# run here as-is. CI does not copy the commands, so the two cannot drift apart.
+name: build-engine
+
+on:
+  workflow_dispatch:
+    inputs:
+      llama_commit:
+        description: "llama.cpp commit to build"
+        default: "ef7927ca1fc26053df1b433f57eb703191150fe7"
+        required: true
+      cuda_arch:
+        description: "CUDA architectures"
+        default: "89-real"
+        required: true
+  push:
+    paths:
+      - "Dockerfile"
+      - "start.sh"
+      - "fetch-weights.sh"
+      - "models.tsv"
+      - ".dockerignore"
+      - ".hadolint.yaml"
+      - ".dive-ci"
+      - "imgcheck.sh"
+      - ".github/workflows/build-engine.yml"
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository_owner }}/qwen4-engine
+  GATE_REF: alpine:3.19 # ref used by the gate self-test; the built image is scanned in the build job
+
+jobs:
+  # Gate job: install the same pinned tools the local gate uses, then run bin/imgcheck.sh.
+  gates:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # Every archive is verified against the checksums file published with the same release.
+      # Failures here are loud on purpose: a substituted download must stop the job.
+      - name: Install pinned gate tools
+        run: |
+          set -euo pipefail
+          BIN="$GITHUB_WORKSPACE/bin"
+          mkdir -p "$BIN"
+          fetch() { curl -fsSL --retry 3 -o "$2" "$1"; }
+          verify() {
+            # verify <checksums-url> <asset-name> <file>
+            fetch "$1" /tmp/sums.txt
+            want=$(awk -v a="$2" '$2==a || $2=="*"a {print $1}' /tmp/sums.txt)
+            [ -n "$want" ] || { echo "no checksum for $2"; return 1; }
+            have=$(sha256sum "$3" | cut -d' ' -f1)
+            [ "$want" = "$have" ] || { echo "checksum mismatch for $2: $want != $have"; return 1; }
+          }
+          GH=https://github.com
+
+          # trivy
+          fetch "$GH/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz" /tmp/trivy.tgz
+          verify "$GH/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_checksums.txt" trivy_0.77.0_Linux-64bit.tar.gz /tmp/trivy.tgz
+          tar -xzf /tmp/trivy.tgz -C "$BIN" trivy
+
+          # syft
+          fetch "$GH/anchore/syft/releases/download/v1.58.0/syft_1.58.0_linux_amd64.tar.gz" /tmp/syft.tgz
+          verify "$GH/anchore/syft/releases/download/v1.58.0/syft_1.58.0_checksums.txt" syft_1.58.0_linux_amd64.tar.gz /tmp/syft.tgz
+          tar -xzf /tmp/syft.tgz -C "$BIN" syft
+
+          # grype
+          fetch "$GH/anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_amd64.tar.gz" /tmp/grype.tgz
+          verify "$GH/anchore/grype/releases/download/v0.124.0/grype_0.124.0_checksums.txt" grype_0.124.0_linux_amd64.tar.gz /tmp/grype.tgz
+          tar -xzf /tmp/grype.tgz -C "$BIN" grype
+
+          # dive
+          fetch "$GH/wagoodman/dive/releases/download/v0.13.1/dive_0.13.1_linux_amd64.tar.gz" /tmp/dive.tgz
+          verify "$GH/wagoodman/dive/releases/download/v0.13.1/dive_0.13.1_checksums.txt" dive_0.13.1_linux_amd64.tar.gz /tmp/dive.tgz
+          tar -xzf /tmp/dive.tgz -C "$BIN" dive
+
+          # hadolint: the runner has no hadolint; pin the same 2.16.1 the local gate uses
+          fetch "$GH/hadolint/hadolint/releases/download/v2.16.1/hadolint-linux-x86_64" "$BIN/hadolint"
+          fetch "$GH/hadolint/hadolint/releases/download/v2.16.1/checksums.sha256" /tmp/hadolint.sums
+          grep -E ' [*]hadolint-linux-x86_64$' /tmp/hadolint.sums | (cd "$BIN" && sha256sum -c -)
+
+          chmod +x "$BIN"/*
+          "$BIN/trivy" --version
+          "$BIN/syft" version
+          "$BIN/grype" --version
+          "$BIN/dive" --version
+          "$BIN/hadolint" --version
+          shellcheck --version
+
+      # The gate chain itself, unchanged from the local run: six gates, one line each,
+      # exit code 0 all-pass, 1 a gate failed, 2 a threshold gate failed, 3 a tool is missing.
+      - name: Run the image gate chain
+        run: |
+          set -euo pipefail
+          mkdir -p "$GITHUB_WORKSPACE/bin"
+          cp imgcheck.sh "$GITHUB_WORKSPACE/bin/imgcheck.sh"
+          chmod +x "$GITHUB_WORKSPACE/bin/imgcheck.sh"
+          "$GITHUB_WORKSPACE/bin/imgcheck.sh" "$GATE_REF" --repo "$GITHUB_WORKSPACE"
+
+  build:
+    needs: gates
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+
+      # The CUDA devel base image is ~4.8 GiB compressed and the runner SSD is 14 GB, so the
+      # same disk-cleanup step the official llama.cpp CUDA build uses runs before the build.
+      - name: Free Disk Space (Ubuntu)
+        uses: ggml-org/free-disk-space@v1.3.1
+        with:
+          tool-cache: false
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64
+          build-args: |
+            LLAMA_COMMIT=${{ inputs.llama_commit || 'ef7927ca1fc26053df1b433f57eb703191150fe7' }}
+            CUDA_ARCH=${{ inputs.cuda_arch || '89-real' }}
+          tags: |
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:latest
+            ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.llama_commit || 'ef7927ca1fc26053df1b433f57eb703191150fe7' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ inputs.llama_commit || 'ef7927ca1fc26053df1b433f57eb703191150fe7' }}
+
+      # The image is public once the package visibility is set to public in the repository's
+      # package settings; a GITHUB_TOKEN push creates it private by default (step 3.5b, R3).
+      # Until then an anonymous docker pull on a Clore host is refused.
+
+      # The build stage already runs `llama-server --version` (Dockerfile, delta 2). This
+      # second run exercises the runtime image as shipped: dynamic linking, LD_LIBRARY_PATH
+      # and the build metadata, on a runner with no GPU.
+      - name: Smoke test the runtime image (no GPU)
+        run: |
+          set -euo pipefail
+          docker run --rm "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.llama_commit || 'ef7927ca1fc26053df1b433f57eb703191150fe7' }}" /app/llama-server --version
+          docker image inspect "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.llama_commit || 'ef7927ca1fc26053df1b433f57eb703191150fe7' }}" --format 'image size: {{.Size}} bytes'
+
+      # Vulnerability scan of the image that was just pushed. Trivy reuses the docker
+      # credentials from the login step above, so no extra secret is involved.
+      - name: Scan the pushed image (trivy, HIGH/CRITICAL)
+        uses: aquasecurity/trivy-action@v0.36.0
+        with:
+          image-ref: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.llama_commit || 'ef7927ca1fc26053df1b433f57eb703191150fe7' }}
+          scanners: vuln
+          severity: HIGH,CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"

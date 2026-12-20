@@ -1,0 +1,16 @@
+# models.tsv — the only source of truth for weight files (step 3.5b, R8).
+# Read by build/fetch-weights.sh. Tab-separated, one file per line, in download order.
+# Columns:
+#   1 repository  Hugging Face repo id
+#   2 subdir      target subdirectory under $MODEL_DIR (all files of one model set share it:
+#                 the loader resolves sibling shards by name, README:2121)
+#   3 file        file name inside the repo
+#   4 bytes       exact size; a mismatch stops the download
+#   5 sha256      full hash of the file; a mismatch stops the download (HF lfs.oid)
+#   6 revision    pinned commit; "main" is never used
+#
+# Verified against the Hugging Face API on 2026-12-19 (MEASURED):
+#   api/models/<repo>/tree/<revision>?recursive=true -> size + lfs.oid
+AtomicChat/Qwen4-35B-A3B-GGUF	Qwen4-35B-A3B-AD-IQ4_XS-v2	Qwen4-35B-A3B-AD-IQ4_XS-v2-00001-of-00002.gguf	23225229600	e5a65e56ee3bdceb4bad6e25d070530fe76ebda81fe1d7b33721cd0321b18e80	91379ee79ca18743a7345f79ef40b70574eca8cb
+AtomicChat/Qwen4-35B-A3B-GGUF	Qwen4-35B-A3B-AD-IQ4_XS-v2	Qwen4-35B-A3B-AD-IQ4_XS-v2-00002-of-00002.gguf	11520258240	441b0f16f28a12350a7038d08d7b6466cd805edddbab8fbbcf12d6e65671ca7a	91379ee79ca18743a7345f79ef40b70574eca8cb
+ponzles/Qwen4-35B-A3B-hermes-adapted-xhigh-LoRA-GGUF-preview	Qwen4-35B-A3B-AD-IQ4_XS-v2	Qwen4-35B-A3B-hermes-adapted-xhigh-LoRA.gguf	27530720	3a78657ca1024362827d38df55aaa058e8d99cbc9af29dfd6ccb89985bac46e9	be467d8f8e9db05b3e7d8cb6d548453e8dd7a60e

@@ -1,0 +1,11 @@
+# hadolint configuration for the qwen4-engine image.
+# failure-threshold: warning — warnings fail the gate unless explicitly ignored below.
+failure-threshold: warning
+trustedRegistries:
+  - docker.io
+  - ghcr.io
+ignored:
+  # DL3008 — apt packages are not version-pinned on purpose: the base image
+  # (nvidia/cuda:12.8.1-runtime-ubuntu24.04) ships its own package set, and a hard
+  # pin such as curl=<version> breaks the build on the first Ubuntu archive refresh.
+  - DL3008
