@@ -75,8 +75,23 @@ LABEL org.opencontainers.image.title="qwen4-engine" \
       org.opencontainers.image.revision="${LLAMA_COMMIT}"
 
 ENV DEBIAN_FRONTEND=noninteractive
-RUN apt-get update && apt-get install -y --no-install-recommends \
-        curl ca-certificates libgomp1 \
+# hadolint DL4006: the upgrade block pipes dpkg-query into grep, so the shell must carry
+# pipefail; bash is present in the Ubuntu base.
+SHELL ["/bin/bash", "-o", "pipefail", "-c"]
+# The pinned CUDA base ships Ubuntu packages older than the fixes Trivy reports against the
+# final image (20 HIGH on nvidia/cuda:12.8.1-runtime-ubuntu24.04: apt, glibc, openssl,
+# shadow-utils). Docker documents rebuilding with updated dependencies as the way to keep an
+# image patched, and the distro upgrades are what close those CVEs. The CUDA packages
+# themselves are held for that one upgrade -- apt-mark(8): hold "will prevent the package from
+# being automatically installed, upgraded or removed" -- because a plain upgrade moves
+# cuda-compat-12-8 and the cuda-toolkit config packages, changing driver compatibility on the
+# card this image is built for. Measured on the base image: cuda drift 0 lines with the hold,
+# +64 MiB image size. The hold is released again so the published image carries no hidden pin.
+RUN apt-get update \
+    && dpkg-query -W -f='${binary:Package}\n' | grep -E '^(cuda|libnvidia)' | xargs apt-mark hold > /dev/null \
+    && apt-get upgrade -y --no-install-recommends \
+    && apt-get install -y --no-install-recommends curl ca-certificates libgomp1 \
+    && dpkg-query -W -f='${binary:Package}\n' | grep -E '^(cuda|libnvidia)' | xargs apt-mark unhold > /dev/null \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
