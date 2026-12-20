@@ -180,11 +180,26 @@ jobs:
       # The build stage already runs `llama-server --version` (Dockerfile, delta 2). This
       # second run exercises the runtime image as shipped: dynamic linking, LD_LIBRARY_PATH
       # and the build metadata, on a runner with no GPU.
+      # ENTRYPOINT is /app/start.sh, which fetches the weights and execs llama-server: passing
+      # an argument does not run the binary, it runs the entrypoint with that argument. The
+      # engine version check therefore overrides the entrypoint explicitly, and the entrypoint
+      # itself is exercised separately with FETCH_WEIGHTS=0 so no 34 GiB download happens.
       - name: Smoke test the runtime image (no GPU)
         run: |
           set -euo pipefail
-          docker run --rm "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.llama_commit || 'ef7927ca1fc26053df1b433f57eb703191150fe7' }}" /app/llama-server --version
-          docker image inspect "${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.llama_commit || 'ef7927ca1fc26053df1b433f57eb703191150fe7' }}" --format 'image size: {{.Size}} bytes'
+          IMG="${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}:${{ inputs.llama_commit || 'ef7927ca1fc26053df1b433f57eb703191150fe7' }}"
+          docker image inspect "$IMG" --format 'image size: {{.Size}} bytes'
+          docker run --rm --entrypoint /app/llama-server "$IMG" --version
+          set +e
+          out=$(docker run --rm -e FETCH_WEIGHTS=0 -e MODEL_DIR=/nonexistent "$IMG" 2>&1)
+          rc=$?
+          set -e
+          echo "$out"
+          if [ "$rc" -ne 1 ] || ! printf '%s' "$out" | grep -q 'model file not found'; then
+            echo "entrypoint did not fail on a missing model as expected (rc=$rc)" >&2
+            exit 1
+          fi
+          echo "entrypoint guard ok (rc=$rc, 'model file not found')"
 
       # Vulnerability scan of the image that was just pushed. Trivy reuses the docker
       # credentials from the login step above, so no extra secret is involved.
